@@ -10,6 +10,9 @@
 
 #include "base/EventQueue.h"
 
+#include <Carbon/Carbon.h>
+#include <IOKit/hidsystem/IOLLEvent.h>
+
 #define SHIFT_ID_L kKeyShift_L
 #define SHIFT_ID_R kKeyShift_R
 #define SHIFT_BUTTON 57
@@ -53,6 +56,75 @@ void OSXKeyStateTests::mapModifiersFromOSX_OSXMask()
   uint32_t numMask = 0 | kCGEventFlagMaskNumericPad;
   outMask = keyState.mapModifiersFromOSX(numMask);
   QCOMPARE(outMask, KeyModifierNumLock);
+}
+
+void OSXKeyStateTests::optionKeysPreserveSide()
+{
+  deskflow::KeyMap keyMap;
+  EventQueue events;
+  OSXKeyState keyState(&events, keyMap, {"en"}, true);
+
+  struct OptionEvent
+  {
+    EventTypes type;
+    KeyID key;
+    KeyButton button;
+    KeyModifierMask mask;
+  };
+
+  std::vector<OptionEvent> actual;
+  const auto record = [&actual](const Event &event) {
+    const auto *info = static_cast<const IKeyState::KeyInfo *>(event.getData());
+    actual.push_back({event.getType(), info->m_key, info->m_button, info->m_mask});
+  };
+  using enum EventTypes;
+  events.addHandler(KeyStateKeyDown, this, record);
+  events.addHandler(KeyStateKeyUp, this, record);
+
+  const auto flagsChanged = [&](uint32_t key, CGEventFlags flags) {
+    keyState.handleModifierKeys(this, keyState.getActiveModifiers(), keyState.mapModifiersFromOSX(flags), key, flags);
+  };
+
+  constexpr auto left = kCGEventFlagMaskAlternate | NX_DEVICELALTKEYMASK;
+  constexpr auto right = kCGEventFlagMaskAlternate | NX_DEVICERALTKEYMASK;
+  flagsChanged(kVK_RightOption, right);
+  flagsChanged(kVK_RightOption, 0);
+  flagsChanged(kVK_RightOption, right);
+  flagsChanged(kVK_Option, left | right);
+  flagsChanged(kVK_RightOption, left);
+  flagsChanged(kVK_Option, 0);
+  flagsChanged(kVK_Option, left);
+  flagsChanged(kVK_RightOption, left | right);
+  flagsChanged(kVK_Option, right);
+  flagsChanged(kVK_RightOption, 0);
+
+  events.addEvent(Event(Quit));
+  events.loop();
+
+  const std::vector<OptionEvent> expected{
+      {KeyStateKeyDown, kKeyAlt_R, 0x003e, KeyModifierAlt},
+      {KeyStateKeyUp, kKeyAlt_R, 0x003e, 0},
+      {KeyStateKeyDown, kKeyAlt_R, 0x003e, KeyModifierAlt},
+      {KeyStateKeyDown, kKeyAlt_L, 0x003b, KeyModifierAlt},
+      {KeyStateKeyUp, kKeyAlt_R, 0x003e, KeyModifierAlt},
+      {KeyStateKeyUp, kKeyAlt_L, 0x003b, 0},
+      {KeyStateKeyDown, kKeyAlt_L, 0x003b, KeyModifierAlt},
+      {KeyStateKeyDown, kKeyAlt_R, 0x003e, KeyModifierAlt},
+      {KeyStateKeyUp, kKeyAlt_L, 0x003b, KeyModifierAlt},
+      {KeyStateKeyUp, kKeyAlt_R, 0x003e, 0},
+  };
+  QVERIFY(!actual.empty());
+  QCOMPARE(actual.front().key, kKeyAlt_R);
+  QCOMPARE(actual.size(), expected.size());
+  for (size_t i = 0; i < expected.size(); ++i) {
+    QCOMPARE(actual[i].type, expected[i].type);
+    QCOMPARE(actual[i].key, expected[i].key);
+    QCOMPARE(actual[i].button, expected[i].button);
+    QCOMPARE(actual[i].mask, expected[i].mask);
+  }
+  QCOMPARE(keyState.getActiveModifiers(), KeyModifierMask{0});
+  QVERIFY(!keyState.isKeyDown(0x003b));
+  QVERIFY(!keyState.isKeyDown(0x003e));
 }
 
 void OSXKeyStateTests::fakePollShift()
