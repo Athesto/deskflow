@@ -1132,12 +1132,6 @@ void MSWindowsKeyState::getKeyMap(deskflow::KeyMap &keyMap)
               }
               addKeyEntry(keyMap, item);
 
-              if (item.m_client == VK_RMENU && item.m_id == kKeyAltGr) {
-                // Accept a physical right Alt from a server that uses the Alt modifier mask.
-                item.m_id = kKeyAlt_R;
-                deskflow::KeyMap::initModifierKey(item);
-                addKeyEntry(keyMap, item);
-              }
             }
           }
         } else {
@@ -1160,6 +1154,12 @@ void MSWindowsKeyState::getKeyMap(deskflow::KeyMap &keyMap)
           }
 
           addKeyEntry(keyMap, item);
+          if (item.m_client == VK_RMENU && item.m_id == kKeyAltGr) {
+            // Accept a physical right Alt from a server that uses the Alt modifier mask.
+            item.m_id = kKeyAlt_R;
+            deskflow::KeyMap::initModifierKey(item);
+            addKeyEntry(keyMap, item);
+          }
         }
       }
     }
