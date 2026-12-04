@@ -38,7 +38,9 @@ public:
   Determines which modifier keys have changed and updates the modifier
   state and sends key events as appropriate.
   */
-  void handleModifierKeys(void *target, KeyModifierMask oldMask, KeyModifierMask newMask);
+  void handleModifierKeys(
+      void *target, KeyModifierMask oldMask, KeyModifierMask newMask, uint32_t virtualKey, CGEventFlags macMask
+  );
 
   //@}
   //! @name accessors
@@ -78,6 +80,7 @@ public:
   //@}
 
   // IKeyState overrides
+  void fakeKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang) override;
   bool fakeCtrlAltDel() override;
   bool fakeMediaKey(KeyID id) override;
   KeyModifierMask pollActiveModifiers() const override;

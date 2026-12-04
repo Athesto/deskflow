@@ -401,6 +401,16 @@ KeyButton OSXKeyState::mapKeyFromEvent(KeyIDs &ids, KeyModifierMask *maskOut, CG
   return 0;
 }
 
+void OSXKeyState::fakeKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang)
+{
+  if (id == kKeyAltGr) {
+    id = kKeyAlt_R;
+    mask = (mask & ~KeyModifierAltGr) | KeyModifierAlt;
+  }
+
+  KeyState::fakeKeyDown(id, mask, button, lang);
+}
+
 bool OSXKeyState::fakeCtrlAltDel()
 {
   // pass keys through unchanged
@@ -894,7 +904,9 @@ bool OSXKeyState::mapDeskflowHotKeyToMac(
   return true;
 }
 
-void OSXKeyState::handleModifierKeys(void *target, KeyModifierMask oldMask, KeyModifierMask newMask)
+void OSXKeyState::handleModifierKeys(
+    void *target, KeyModifierMask oldMask, KeyModifierMask newMask, uint32_t virtualKey, CGEventFlags macMask
+)
 {
   // compute changed modifiers
   KeyModifierMask changed = (oldMask ^ newMask);
@@ -906,8 +918,22 @@ void OSXKeyState::handleModifierKeys(void *target, KeyModifierMask oldMask, KeyM
   if ((changed & KeyModifierControl) != 0) {
     handleModifierKey(target, s_controlVK, kKeyControl_L, (newMask & KeyModifierControl) != 0, newMask);
   }
-  if ((changed & KeyModifierAlt) != 0) {
-    handleModifierKey(target, s_altVK, kKeyAlt_L, (newMask & KeyModifierAlt) != 0, newMask);
+  if (virtualKey == s_altVK || virtualKey == s_altRightVK || (changed & KeyModifierAlt) != 0) {
+    // The aggregate Alt flag stays set when one Option key is released while the other is held.
+    const bool altDown = (newMask & KeyModifierAlt) != 0;
+    bool leftDown = altDown && (macMask & NX_DEVICELALTKEYMASK) != 0;
+    bool rightDown = altDown && (macMask & NX_DEVICERALTKEYMASK) != 0;
+    if (altDown && !leftDown && !rightDown) {
+      // Some synthetic events carry only the aggregate flag.
+      rightDown = virtualKey == s_altRightVK;
+      leftDown = !rightDown;
+    }
+    if (leftDown != isKeyDown(mapVirtualKeyToKeyButton(s_altVK))) {
+      handleModifierKey(target, s_altVK, kKeyAlt_L, leftDown, newMask);
+    }
+    if (rightDown != isKeyDown(mapVirtualKeyToKeyButton(s_altRightVK))) {
+      handleModifierKey(target, s_altRightVK, kKeyAlt_R, rightDown, newMask);
+    }
   }
   if ((changed & KeyModifierSuper) != 0) {
     handleModifierKey(target, s_superVK, kKeySuper_L, (newMask & KeyModifierSuper) != 0, newMask);
