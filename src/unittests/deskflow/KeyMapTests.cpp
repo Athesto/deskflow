@@ -183,6 +183,48 @@ void KeyMapTests::mapkey()
   QVERIFY(result == nullptr);
 }
 
+void KeyMapTests::mapKey_emptyLanguage_preservesCurrentGroup()
+{
+  constexpr KeyID kAacute = 0x00e1;
+  constexpr KeyButton kGroup0Button = 10;
+  constexpr KeyButton kGroup1Button = 20;
+
+  KeyMap keyMap{};
+  keyMap.setLanguageData({"en", "es"});
+
+  KeyMap::KeyItem group0Item;
+  group0Item.m_id = kAacute;
+  group0Item.m_button = kGroup0Button;
+  group0Item.m_group = 0;
+  keyMap.addKeyEntry(group0Item);
+
+  KeyMap::KeyItem group1Item;
+  group1Item.m_id = kAacute;
+  group1Item.m_button = kGroup1Button;
+  group1Item.m_group = 1;
+  keyMap.addKeyEntry(group1Item);
+
+  keyMap.finish();
+
+  KeyMap::Keystrokes strokes;
+  KeyMap::ModifierToKeys activeModifiers{};
+  KeyModifierMask currentState = 0;
+
+  const auto *preserved = keyMap.mapKey(strokes, kAacute, 1, activeModifiers, currentState, 0, false, "");
+  QVERIFY(preserved != nullptr);
+  QCOMPARE(preserved->m_group, 1);
+  QCOMPARE(preserved->m_button, kGroup1Button);
+
+  strokes.clear();
+  activeModifiers.clear();
+  currentState = 0;
+
+  const auto *switched = keyMap.mapKey(strokes, kAacute, 1, activeModifiers, currentState, 0, false, "en");
+  QVERIFY(switched != nullptr);
+  QCOMPARE(switched->m_group, 0);
+  QCOMPARE(switched->m_button, kGroup0Button);
+}
+
 void KeyMapTests::parseModifiers_plusKey_keepsPlusAsKey()
 {
   std::string keystroke = "Control+Shift++";

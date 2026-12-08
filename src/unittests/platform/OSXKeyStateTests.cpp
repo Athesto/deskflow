@@ -127,6 +127,88 @@ void OSXKeyStateTests::optionKeysPreserveSide()
   QVERIFY(!keyState.isKeyDown(0x003e));
 }
 
+void OSXKeyStateTests::incomingAltGrAndAccentedCharMappedInActiveGroup()
+{
+  class RecordingOSXKeyState : public OSXKeyState
+  {
+  public:
+    RecordingOSXKeyState(IEventQueue *events, deskflow::KeyMap &keyMap, std::vector<std::string> layouts, bool langSync)
+        : OSXKeyState(events, keyMap, std::move(layouts), langSync)
+    {
+    }
+
+    int32_t pollActiveGroup() const override
+    {
+      return m_activeGroup;
+    }
+
+    KeyModifierMask pollActiveModifiers() const override
+    {
+      return 0;
+    }
+
+    void pollPressedKeys(KeyButtonSet &) const override
+    {
+    }
+
+  protected:
+    void getKeyMap(deskflow::KeyMap &) override
+    {
+    }
+
+    void fakeKey(const Keystroke &keystroke) override
+    {
+      m_faked.push_back(keystroke);
+    }
+
+  public:
+    int32_t m_activeGroup = 1;
+    std::vector<Keystroke> m_faked;
+  };
+
+  constexpr KeyID kAacute = 0x00e1;
+  constexpr KeyButton kRightOptionButton = 0x003e;
+  constexpr KeyButton kAButton = 0x0001;
+  constexpr KeyButton kLinuxAltGrServerButton = 0x006c;
+  constexpr KeyButton kLinuxAServerButton = 0x0026;
+
+  deskflow::KeyMap keyMap;
+  deskflow::KeyMap::KeyItem rightOpt;
+  rightOpt.m_id = kKeyAlt_R;
+  rightOpt.m_button = kRightOptionButton;
+  rightOpt.m_group = 1;
+  deskflow::KeyMap::initModifierKey(rightOpt);
+  keyMap.addKeyEntry(rightOpt);
+
+  deskflow::KeyMap::KeyItem aAcute;
+  aAcute.m_id = kAacute;
+  aAcute.m_button = kAButton;
+  aAcute.m_group = 1;
+  aAcute.m_required = KeyModifierAlt;
+  aAcute.m_sensitive = KeyModifierAlt | KeyModifierShift;
+  keyMap.addKeyEntry(aAcute);
+  keyMap.finish();
+
+  EventQueue events;
+  RecordingOSXKeyState keyState(&events, keyMap, {"en", "en"}, false);
+
+  keyState.fakeKeyDown(kKeyAltGr, KeyModifierNumLock, kLinuxAltGrServerButton, "en");
+  QVERIFY(!keyState.m_faked.empty());
+  QCOMPARE(keyState.m_faked.back().m_type, deskflow::KeyMap::Keystroke::KeyType::Button);
+  QCOMPARE(keyState.m_faked.back().m_data.m_button.m_button, kRightOptionButton);
+
+  keyState.m_faked.clear();
+  keyState.fakeKeyDown(kAacute, KeyModifierNumLock | KeyModifierAltGr, kLinuxAServerButton, "en");
+  QVERIFY(!keyState.m_faked.empty());
+  QCOMPARE(keyState.m_faked.back().m_type, deskflow::KeyMap::Keystroke::KeyType::Button);
+  QCOMPARE(keyState.m_faked.back().m_data.m_button.m_button, kAButton);
+
+  keyState.m_faked.clear();
+  QVERIFY(keyState.fakeKeyRepeat(kAacute, KeyModifierNumLock | KeyModifierAltGr, 1, kLinuxAServerButton, "en"));
+  QVERIFY(!keyState.m_faked.empty());
+  QCOMPARE(keyState.m_faked.back().m_data.m_button.m_button, kAButton);
+}
+
 void OSXKeyStateTests::fakePollShift()
 {
   deskflow::KeyMap keyMap;

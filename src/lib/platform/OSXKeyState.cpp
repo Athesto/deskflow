@@ -401,14 +401,32 @@ KeyButton OSXKeyState::mapKeyFromEvent(KeyIDs &ids, KeyModifierMask *maskOut, CG
   return 0;
 }
 
-void OSXKeyState::fakeKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang)
+namespace {
+
+void normalizeIncomingAltGr(KeyID &id, KeyModifierMask &mask)
 {
   if (id == kKeyAltGr) {
     id = kKeyAlt_R;
     mask = (mask & ~KeyModifierAltGr) | KeyModifierAlt;
+  } else if ((mask & KeyModifierAltGr) != 0) {
+    // macOS layouts map AltGr-produced characters via Option or dead keys, not KeyModifierAltGr.
+    // Leaving AltGr set forces KeyMap::isCommand() and drops characters sent by Linux servers.
+    mask &= ~KeyModifierAltGr;
   }
+}
 
+} // namespace
+
+void OSXKeyState::fakeKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang)
+{
+  normalizeIncomingAltGr(id, mask);
   KeyState::fakeKeyDown(id, mask, button, lang);
+}
+
+bool OSXKeyState::fakeKeyRepeat(KeyID id, KeyModifierMask mask, int32_t count, KeyButton button, const std::string &lang)
+{
+  normalizeIncomingAltGr(id, mask);
+  return KeyState::fakeKeyRepeat(id, mask, count, button, lang);
 }
 
 bool OSXKeyState::fakeCtrlAltDel()

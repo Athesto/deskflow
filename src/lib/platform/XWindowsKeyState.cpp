@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <map>
+#include <set>
 #define XK_MISCELLANY
 #define XK_XKB_KEYS
 #include <X11/keysymdef.h>
@@ -33,6 +34,47 @@
 #endif
 
 static const size_t ModifiersFromXDefaultSize = 32;
+
+namespace {
+
+void addAltRightFallbackFromAltGr(deskflow::KeyMap &keyMap, std::multimap<KeyID, KeyCode> &keyCodeFromKey)
+{
+  struct Collector
+  {
+    std::set<int32_t> groupsWithAltRight;
+    std::map<int32_t, deskflow::KeyMap::KeyItem> altGrByGroup;
+  } collector;
+
+  keyMap.foreachKey(
+      [](KeyID id, int32_t group, deskflow::KeyMap::KeyItem &item, void *userData) {
+        auto *state = static_cast<Collector *>(userData);
+        if (id == kKeyAlt_R) {
+          state->groupsWithAltRight.insert(group);
+        } else if (id == kKeyAltGr) {
+          state->altGrByGroup.try_emplace(group, item);
+        }
+      },
+      &collector
+  );
+
+  for (const auto &[group, altGrItem] : collector.altGrByGroup) {
+    if (collector.groupsWithAltRight.contains(group)) {
+      continue;
+    }
+
+    // Accept a physical right Alt from a server that sends kKeyAlt_R with the Alt modifier mask
+    // when this XKB group maps the right Alt key to ISO_Level3_Shift (kKeyAltGr).
+    auto aliasItem = altGrItem;
+    aliasItem.m_id = kKeyAlt_R;
+    deskflow::KeyMap::initModifierKey(aliasItem);
+    keyMap.addKeyEntry(aliasItem);
+    if (group == 0) {
+      keyCodeFromKey.insert(std::make_pair(kKeyAlt_R, static_cast<KeyCode>(aliasItem.m_button)));
+    }
+  }
+}
+
+} // namespace
 
 XWindowsKeyState::XWindowsKeyState(Display *display, bool useXKB, IEventQueue *events)
     : KeyState(
@@ -553,6 +595,8 @@ void XWindowsKeyState::updateKeysymMap(deskflow::KeyMap &keyMap)
     }
   }
 
+  addAltRightFallbackFromAltGr(keyMap, m_keyCodeFromKey);
+
   delete[] allKeysyms;
 }
 
@@ -776,6 +820,8 @@ void XWindowsKeyState::updateKeysymMapXKB(deskflow::KeyMap &keyMap)
 
   // change all modifier masks to deskflow masks from X masks
   keyMap.foreachKey(&XWindowsKeyState::remapKeyModifiers, this);
+
+  addAltRightFallbackFromAltGr(keyMap, m_keyCodeFromKey);
 
   // allow composition across groups
   keyMap.allowGroupSwitchDuringCompose();

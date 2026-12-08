@@ -31,6 +31,8 @@ private Q_SLOTS:
   void updateKeyState_pollInsertsSingleKey_keyIsDown();
   void fakeKeyDown_langSyncEnabled_switchesToServerGroup();
   void fakeKeyDown_langSyncDisabled_keepsLocalGroup();
+  void fakeKeyDownAndRepeat_langSyncDisabled_activeGroupOne_ignoresIncomingEn();
+  void fakeKeyDownAndRepeat_langSyncEnabled_activeGroupOne_switchesToIncomingEn();
 
 private:
   Arch m_arch;

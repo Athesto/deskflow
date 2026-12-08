@@ -14,10 +14,50 @@
 #include "platform/XDGKeyUtil.h"
 
 #include <cstddef>
+#include <map>
 #include <memory>
+#include <set>
 #include <unistd.h>
 
 namespace deskflow {
+
+namespace {
+
+void addAltRightFallbackFromAltGr(deskflow::KeyMap &keyMap)
+{
+  struct Collector
+  {
+    std::set<int32_t> groupsWithAltRight;
+    std::map<int32_t, deskflow::KeyMap::KeyItem> altGrByGroup;
+  } collector;
+
+  keyMap.foreachKey(
+      [](KeyID id, int32_t group, deskflow::KeyMap::KeyItem &item, void *userData) {
+        auto *state = static_cast<Collector *>(userData);
+        if (id == kKeyAlt_R) {
+          state->groupsWithAltRight.insert(group);
+        } else if (id == kKeyAltGr) {
+          state->altGrByGroup.try_emplace(group, item);
+        }
+      },
+      &collector
+  );
+
+  for (const auto &[group, altGrItem] : collector.altGrByGroup) {
+    if (collector.groupsWithAltRight.contains(group)) {
+      continue;
+    }
+
+    // Accept a physical right Alt from a server that sends kKeyAlt_R with the Alt modifier mask
+    // when this XKB group maps the right Alt key to ISO_Level3_Shift (kKeyAltGr).
+    auto aliasItem = altGrItem;
+    aliasItem.m_id = kKeyAlt_R;
+    deskflow::KeyMap::initModifierKey(aliasItem);
+    keyMap.addKeyEntry(aliasItem);
+  }
+}
+
+} // namespace
 
 EiKeyState::EiKeyState(EiComputer *computer, IEventQueue *events)
     : KeyState(
@@ -296,6 +336,8 @@ void EiKeyState::getKeyMap(deskflow::KeyMap &keyMap)
       }
     }
   }
+
+  addAltRightFallbackFromAltGr(keyMap);
 
   // allow composition across groups
   keyMap.allowGroupSwitchDuringCompose();

@@ -253,4 +253,82 @@ void KeyStateTests::fakeKeyDown_langSyncDisabled_keepsLocalGroup()
   QCOMPARE(keyState.m_faked.front().m_data.m_button.m_button, kSharedButton);
 }
 
+void KeyStateTests::fakeKeyDownAndRepeat_langSyncDisabled_activeGroupOne_ignoresIncomingEn()
+{
+  constexpr KeyID kAacute = 0x00e1;
+  constexpr KeyButton kGroup0Button = 10;
+  constexpr KeyButton kGroup1Button = 20;
+  constexpr KeyButton kServerButton = 5;
+
+  MockEventQueue eventQueue;
+  deskflow::KeyMap keyMap;
+  deskflow::KeyMap::KeyItem item;
+  item.m_id = kAacute;
+  item.m_button = kGroup0Button;
+  item.m_group = 0;
+  keyMap.addKeyEntry(item);
+  item.m_button = kGroup1Button;
+  item.m_group = 1;
+  keyMap.addKeyEntry(item);
+  keyMap.finish();
+
+  RecordingKeyState keyState(&eventQueue, keyMap, {"en", "en"}, false);
+  keyState.m_activeGroup = 1;
+
+  keyState.fakeKeyDown(kAacute, 0, kServerButton, "en");
+  QCOMPARE(keyState.countStrokes(deskflow::KeyMap::Keystroke::KeyType::Group), 0);
+  QVERIFY(keyState.countStrokes(deskflow::KeyMap::Keystroke::KeyType::Button) > 0);
+  QCOMPARE(keyState.m_faked.front().m_data.m_button.m_button, kGroup1Button);
+
+  keyState.m_faked.clear();
+  QVERIFY(keyState.fakeKeyRepeat(kAacute, 0, 1, kServerButton, "en"));
+  QCOMPARE(keyState.countStrokes(deskflow::KeyMap::Keystroke::KeyType::Group), 0);
+  QVERIFY(keyState.countStrokes(deskflow::KeyMap::Keystroke::KeyType::Button) > 0);
+  QCOMPARE(keyState.m_faked.front().m_data.m_button.m_button, kGroup1Button);
+}
+
+void KeyStateTests::fakeKeyDownAndRepeat_langSyncEnabled_activeGroupOne_switchesToIncomingEn()
+{
+  constexpr KeyID kAacute = 0x00e1;
+  constexpr KeyButton kGroup0Button = 10;
+  constexpr KeyButton kGroup1Button = 20;
+  constexpr KeyButton kServerButton = 5;
+
+  MockEventQueue eventQueue;
+  deskflow::KeyMap keyMap;
+  deskflow::KeyMap::KeyItem item;
+  item.m_id = kAacute;
+  item.m_button = kGroup0Button;
+  item.m_group = 0;
+  keyMap.addKeyEntry(item);
+  item.m_button = kGroup1Button;
+  item.m_group = 1;
+  keyMap.addKeyEntry(item);
+  keyMap.finish();
+
+  RecordingKeyState keyState(&eventQueue, keyMap, {"en", "es"}, true);
+  keyState.m_activeGroup = 1;
+
+  keyState.fakeKeyDown(kAacute, 0, kServerButton, "en");
+  QCOMPARE(keyState.countStrokes(deskflow::KeyMap::Keystroke::KeyType::Group), 1);
+  const auto groupStroke = std::find_if(keyState.m_faked.begin(), keyState.m_faked.end(), [](const auto &k) {
+    return k.m_type == deskflow::KeyMap::Keystroke::KeyType::Group;
+  });
+  QVERIFY(groupStroke != keyState.m_faked.end());
+  QCOMPARE(groupStroke->m_data.m_group.m_group, 0);
+  const auto buttonStroke = std::find_if(keyState.m_faked.begin(), keyState.m_faked.end(), [](const auto &k) {
+    return k.m_type == deskflow::KeyMap::Keystroke::KeyType::Button;
+  });
+  QVERIFY(buttonStroke != keyState.m_faked.end());
+  QCOMPARE(buttonStroke->m_data.m_button.m_button, kGroup0Button);
+
+  keyState.m_faked.clear();
+  QVERIFY(keyState.fakeKeyRepeat(kAacute, 0, 1, kServerButton, "en"));
+  const auto repeatButton = std::find_if(keyState.m_faked.begin(), keyState.m_faked.end(), [](const auto &k) {
+    return k.m_type == deskflow::KeyMap::Keystroke::KeyType::Button;
+  });
+  QVERIFY(repeatButton != keyState.m_faked.end());
+  QCOMPARE(repeatButton->m_data.m_button.m_button, kGroup0Button);
+}
+
 QTEST_MAIN(KeyStateTests)
